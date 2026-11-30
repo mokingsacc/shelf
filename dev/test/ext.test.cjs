@@ -7,7 +7,7 @@ const rules = JSON.parse(fs.readFileSync(path.join(dir, 'rules.json'), 'utf8'));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-ok(manifest.manifest_version === 3 && manifest.name === 'Shelf' && manifest.version === '1.1.0', 'manifest basics');
+ok(manifest.manifest_version === 3 && manifest.name === 'Shelf' && manifest.version === '1.1.1', 'manifest basics');
 ok(['declarativeNetRequest', 'storage', 'alarms'].every((p) => manifest.permissions.includes(p)) && manifest.permissions.length === 3, 'permissions');
 ok(manifest.host_permissions.join() === 'https://*/*', 'host permissions');
 ok(manifest.background.service_worker === 'background.js', 'service worker');
@@ -15,13 +15,15 @@ const cs = manifest.content_scripts;
 // The bridge stays first: background.js reads content_scripts[0].matches to know the Shelf page
 ok(cs.length === 2 && cs[0].matches.join() === 'https://mokingsacc.github.io/shelf/*' && cs[0].js.join() === 'bridge.js' && cs[0].run_at === 'document_start', 'content script on the Shelf page at document_start');
 const YT = 'https://www.youtube.com/*,https://m.youtube.com/*,https://youtube.com/*';
-ok(cs[1].matches.join() === YT && cs[1].js.join() === 'guard.js' && cs[1].run_at === 'document_start' && !cs[1].all_frames, 'guard.js on YouTube at document_start, top frame only');
-const war = manifest.web_accessible_resources;
-ok(war && war.length === 1 && war[0].resources.join() === 'quiet.json' && war[0].matches.join() === YT, 'quiet.json readable from YouTube pages only (the content script fetches it)');
+ok(cs[1].matches.join() === YT && cs[1].js.join() === 'quiet.js,guard.js' && cs[1].run_at === 'document_start' && !cs[1].all_frames, 'guard.js on YouTube at document_start, top frame only');
+ok(!manifest.web_accessible_resources, 'no file of the extension is open to web pages');
+const quietJs = fs.readFileSync(path.join(dir, 'quiet.js'), 'utf8');
+ok(quietJs.split('\n')[1] === 'var SHELF_QUIET = ' + JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, 'quiet.json'), 'utf8'))) + ';', 'quiet.js holds quiet.json (run node dev/pack-ext.mjs)');
+ok(!/getURL\(/.test(fs.readFileSync(path.join(dir, 'guard.js'), 'utf8')), 'guard.js reads no file of the extension from the page');
 ok(manifest.action.default_popup === 'popup.html', 'popup');
 const rr = manifest.declarative_net_request.rule_resources;
 ok(rr.length === 1 && rr[0].id === 'bounce' && rr[0].enabled === false && rr[0].path === 'rules.json', 'ruleset bounce, off until the switch turns it on');
-['background.js', 'bridge.js', 'guard.js', 'quiet.json', 'popup.html', 'popup.js', 'rules.json', 'README.md', 'icon.png'].forEach((f) => ok(fs.existsSync(path.join(dir, f)), f + ' exists'));
+['background.js', 'bridge.js', 'guard.js', 'quiet.js', 'quiet.json', 'popup.html', 'popup.js', 'rules.json', 'README.md', 'icon.png'].forEach((f) => ok(fs.existsSync(path.join(dir, f)), f + ' exists'));
 ok(fs.readFileSync(path.join(dir, 'icon.png')).equals(fs.readFileSync(path.join(dir, '../icon.png'))), 'icon is the repo icon');
 ok(manifest.icons && Object.values(manifest.icons).every((f) => fs.existsSync(path.join(dir, f))) && fs.existsSync(path.join(dir, manifest.action.default_icon)), 'icons referenced exist');
 
