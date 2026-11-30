@@ -356,13 +356,13 @@
  ],
  "step2": {
   "goal": "Step 2 CK",
-  "date": "2027-02-03",
-  "days": 103,
+  "date": "2026-12-22",
+  "days": 60,
   "past": false,
   "today": 0,
   "todayMins": 0,
   "left": 309,
-  "perDay": 3,
+  "perDay": 5.2,
   "week": [
    0,
    0,
