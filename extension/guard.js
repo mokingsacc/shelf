@@ -94,6 +94,8 @@
   if (new URLSearchParams(location.search).get('shelf') === 'pass') {
     try { sessionStorage.setItem(PASSED, key()); } catch (e) {}
   }
+  // The list that came with the extension: quiet.js runs just before this file and holds a copy of quiet.json
+  if (typeof SHELF_QUIET !== 'undefined' && okList(SHELF_QUIET)) bundled = SHELF_QUIET;
   paint();
   if (document.documentElement) check();
   else {
@@ -118,7 +120,4 @@
     if (c.quiet) { stored = okList(c.quiet.newValue) ? c.quiet.newValue : null; paint(); }
     if (c.bounce) { bounce = c.bounce.newValue === true; check(); }
   });
-  fetch(chrome.runtime.getURL('quiet.json')).then(function (r) { return r.json(); }).then(function (o) {
-    if (okList(o)) { bundled = o; paint(); }
-  }).catch(function () {});
 })();
