@@ -2179,13 +2179,28 @@
       '<div class="week" role="img" aria-label="Episodes ticked each day, last 7 days: ' + td.week.join(', ') + '">' + td.week.map(function (n) { return '<i class="' + (n ? '' : 'z') + '" style="height:' + (n ? Math.max(15, Math.round(n / max * 100)) : 8) + '%"></i>'; }).join('') + '</div>' +
       '</div></div>';
   }
-  // The goal the pace counts down to: Step 2 CK on 22 Dec unless Mo changes it (prefs.goal)
+  // The goal the pace counts down to: Step 2 CK on its day (Courses.EXAM) unless Mo changes it (prefs.goal)
   function goalName() { return (prefs.goal && prefs.goal.name) || 'Step 2 CK'; }
   function applyGoal() { var g = prefs.goal, d = g && g.date && /^\d{4}-\d\d-\d\d$/.test(g.date) ? new Date(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10)) : null; Courses.setExam(d); }
   function isoOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function goalISO() { return isoOf(Courses.exam()); }
   function todayISO() { return isoOf(new Date()); }
   function longDay(d) { return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
+  // Step 2 CK has moved: an early default said 30 Nov 2026, then it was 22 Dec 2026, and now it is Courses.EXAM. A
+  // Step 2 goal saved on one of the old days moves to the real one. It is Shelf's own fix, not Mo's change, so it does
+  // not get the time of now: its time is the goal's old time plus one. That is later than the copy it fixed, and than
+  // any copy of it another device still holds, so the new day wins on every device, and two devices that fix the same
+  // copy end the same. Anything Mo sets by hand later still wins. It runs at start and on every copy sync brings in
+  // (adoptPrefs), so a copy with the old day and a later time cannot bring the old day back. True when it moved one.
+  var GOAL_OLD_DAYS = ['2026-11-30', '2026-12-22'];
+  function moveOldGoal() {
+    var g = prefs.goal, real = isoOf(Courses.EXAM);
+    if (!g || typeof g !== 'object' || g.date === real || GOAL_OLD_DAYS.indexOf(g.date) < 0 || !/step\s*2/i.test(g.name || '')) return false;
+    g.date = real;
+    prefs.at = prefs.at && typeof prefs.at === 'object' ? prefs.at : {};
+    prefs.at.goal = (+prefs.at.goal || 0) + 1;
+    return true;
+  }
   // Pace: everything with numbers lives here, one tap away from Courses
   function leftSecs(c) { return cs.items(c.id).reduce(function (a, x) { return a + (cs.isDone(c.id, x.id) ? 0 : x.dur || 0); }, 0); }
   function hrs(sec) { var h = sec / 3600; return h >= 10 ? Math.round(h) + ' h' : h >= 1 ? (Math.round(h * 10) / 10) + ' h' : Math.max(1, Math.round(sec / 60)) + ' min'; }
@@ -2851,8 +2866,10 @@
         }, function () { $('#urlMsg').textContent = "Couldn't read what you copied. Long-press the box and tap Paste."; $('#urlMsg').className = 'msgline err'; });
         break;
       case 'open-pace': $('#paceBody').innerHTML = paceHTML(); openDlg($('#paceDlg')); break;
-      case 'edit-goal': $('#goalName').value = goalName(); $('#goalDate').min = todayISO(); $('#goalDate').value = goalISO(); $('#goalMsg').textContent = ''; if ($('#paceDlg').open) $('#paceDlg').close(); openDlg($('#goalDlg')); break;
-      case 'goal-reset': delete prefs.goal; savePrefs(); applyGoal(); $('#goalDlg').close(); renderAll(); $('#paceBody').innerHTML = paceHTML(); openDlg($('#paceDlg')); toast('Goal back to Step 2 CK on 22 December.'); break;
+      case 'edit-goal': $('#goalName').value = goalName(); $('#goalDate').min = todayISO(); $('#goalDate').value = goalISO(); $('#goalMsg').textContent = '';
+        $('#goalDlg [data-act="goal-reset"]').textContent = 'Back to Step 2 CK, ' + shortDay(Courses.EXAM.getTime());
+        if ($('#paceDlg').open) $('#paceDlg').close(); openDlg($('#goalDlg')); break;
+      case 'goal-reset': delete prefs.goal; savePrefs(); applyGoal(); $('#goalDlg').close(); renderAll(); $('#paceBody').innerHTML = paceHTML(); openDlg($('#paceDlg')); toast('Goal back to Step 2 CK on ' + Courses.EXAM.getDate() + ' ' + MONTHS[Courses.EXAM.getMonth()] + '.'); break;
       case 'pace-copy': copyText(paceText(), function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy for Claude'; }, 2500); toast('Copied. Paste it into Claude.'); }); break;
       case 'yt-resign': signInAgain(); break;
       case 'ext-setup': openDlg($('#extDlg')); break;
@@ -3415,6 +3432,7 @@
   function adoptPrefs(m) {
     m = m || {};
     Sync.PREF_FIELDS.concat(['rates', 'at']).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(m, k)) prefs[k] = m[k]; else delete prefs[k]; });
+    moveOldGoal(); // a copy that still has Step 2 CK on an old day: moved here too, and the check that brought it puts it back fixed
     store(PREF, prefs); prefSnap = prefShared(prefs); // taken again, so the next save stamps nothing it didn't change
     applyGoal();
     if (current && videos[current]) { wantRate = rateFor(videos[current]); renderRateUI(); }
@@ -3601,9 +3619,9 @@
   function records(o) { var out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(function (k) { if (o[k] && typeof o[k] === 'object') out[k] = o[k]; }); return out; }
   function boot() {
     videos = load(KEY, {}); prefs = load(PREF, {}); arec = load(AKEY, {});
-    // Step 2 CK is on 22 Dec (an early default said 30 Nov): a goal saved with that old date moves to the real one.
-    // Shelf's own fix, not Mo's change, so it gets no time (made before the snapshot, saved with no stamp)
-    if (prefs.goal && prefs.goal.date === '2026-11-30' && /step\s*2/i.test(prefs.goal.name || '')) { prefs.goal.date = '2026-12-22'; store(PREF, prefs); }
+    // A Step 2 CK goal saved on an old exam day moves to the real one (moveOldGoal). Made before the snapshot and saved
+    // without savePrefs, so it is not stamped as a change Mo made now
+    if (moveOldGoal()) store(PREF, prefs);
     prefSnap = prefShared(prefs);
     applyGoal(); applyLook();
     lib = Library.create({

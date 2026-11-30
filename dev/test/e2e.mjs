@@ -502,13 +502,14 @@ const ex = await p.locator('#paceBody').textContent();
 ok(ex.includes(String(days)) && /Today 2/.test(ex) && /PAEDS|Paeds/.test(ex) && /26 left/.test(ex), 'C Pace sheet: ' + days + ' days, today 2, Paeds 26 left (' + ex.replace(/\s+/g, ' ').slice(0, 90) + ')');
 await p.locator('#paceCopy').click(); await p.waitForTimeout(300);
 const plan = (await shelf(p, () => window.__clip)) || await p.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-ok(/Goal: Step 2 CK on 22 December 2026, \d+ days from today/.test(plan) && /Paeds( \([^)]*\))?: 104 of 130 watched, 26 left/.test(plan) && /how many videos a day/.test(plan), 'C Copy for Claude gives a plan question: ' + JSON.stringify(plan.split('\n').slice(1, 4)));
+ok(/Goal: Step 2 CK on 3 February 2027, \d+ days from today/.test(plan) && /Paeds( \([^)]*\))?: 104 of 130 watched, 26 left/.test(plan) && /how many videos a day/.test(plan), 'C Copy for Claude gives a plan question: ' + JSON.stringify(plan.split('\n').slice(1, 4)));
 await p.keyboard.press('Escape');
 // Edit the goal from the Pace sheet: name and date, then back to Step 2 CK
 await p.locator('[data-act="open-pace"]').click(); await p.waitForTimeout(150);
-ok(/Goal\s*Step 2 CK · 22 Dec/.test(await p.locator('#paceBody .goal').textContent()), 'G the Pace sheet starts with the goal: ' + await p.locator('#paceBody .goal').textContent());
+ok(/Goal\s*Step 2 CK · 3 Feb/.test(await p.locator('#paceBody .goal').textContent()), 'G the Pace sheet starts with the goal: ' + await p.locator('#paceBody .goal').textContent());
 await p.locator('#paceBody .goal').click(); await p.waitForTimeout(150);
-ok(await p.locator('#goalDlg[open]').count() === 1 && await p.inputValue('#goalName') === 'Step 2 CK' && await p.inputValue('#goalDate') === '2026-12-22', 'G Edit opens the goal form filled in');
+ok(await p.locator('#goalDlg[open]').count() === 1 && await p.inputValue('#goalName') === 'Step 2 CK' && await p.inputValue('#goalDate') === '2027-02-03', 'G Edit opens the goal form filled in');
+ok(await p.locator('#goalDlg [data-act="goal-reset"]').textContent() === 'Back to Step 2 CK, 3 Feb', 'G the button back to Step 2 CK names its day: ' + await p.locator('#goalDlg [data-act="goal-reset"]').textContent());
 await p.fill('#goalName', ''); await p.locator('#goalForm button[type="submit"]').click(); await p.waitForTimeout(100);
 ok(/Give it a name/.test(await p.locator('#goalMsg').textContent()) && await p.locator('#goalDlg[open]').count() === 1, 'G an empty name says what to do');
 const gd = await p.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 20); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
@@ -525,6 +526,7 @@ await p.locator('[data-act="open-pace"]').click(); await p.waitForTimeout(150);
 await p.locator('#paceBody .goal').click(); await p.waitForTimeout(150);
 await p.locator('#goalDlg [data-act="goal-reset"]').click(); await p.waitForTimeout(150);
 ok(await p.locator('#paceDlg[open]').count() === 1 && await shelf(p, () => !window.__shelf.prefs.goal), 'G reset goes back to the Pace sheet');
+ok((await p.locator('#toast').textContent()).includes('Goal back to Step 2 CK on 3 February.'), 'G and says so: ' + await p.locator('#toast').textContent());
 await p.keyboard.press('Escape'); await p.waitForTimeout(100);
 ok((await p.locator('[data-act="open-pace"]').textContent()).includes(days + ' days to Step 2 CK') && await shelf(p, () => !window.__shelf.prefs.goal), 'G reset puts back Step 2 CK');
 await p.locator('#page .top [data-act="add-course"]').click(); await p.waitForTimeout(500);
@@ -708,11 +710,26 @@ await p.locator('#lookBtn').click(); await p.waitForTimeout(100);
 ok(/^Dark until \d{1,2}:\d\d am tomorrow, then light\.$/.test(await p.locator('#lookWhen').textContent()), 'D at night it says when it turns light: ' + await p.locator('#lookWhen').textContent());
 await p.keyboard.press('Escape');
 ok((await shelf(p, () => window.__shelf.checks().map((c) => c.text).join('|'))).includes('Look: dark by the sun, using Leeds\'s sun times'), 'D the self-check names the look and the town');
-// A goal saved with the old 30 Nov date moves to 22 Dec
-await p.evaluate(() => { const k = 'resume.prefs.v1', v = JSON.parse(localStorage.getItem(k) || '{}'); v.goal = { name: 'Step 2 CK', date: '2026-11-30' }; if (v.at) delete v.at.goal; localStorage.setItem(k, JSON.stringify(v)); });
+// Step 2 CK moved to 3 Feb 2027: a Step 2 goal saved on an old exam day (22 Dec 2026, and 30 Nov before it) moves to it
+const examDays = Math.max(0, Math.round((new Date(2027, 1, 3) - new Date(new Date().toDateString())) / 864e5));
+const oldGoal = async (goal, at) => {
+  await p.evaluate(([g, t]) => { const k = 'resume.prefs.v1', v = JSON.parse(localStorage.getItem(k) || '{}'); v.goal = g; v.at = v.at || {}; if (t == null) delete v.at.goal; else v.at.goal = t; localStorage.setItem(k, JSON.stringify(v)); }, [goal, at]);
+  await p.reload(); await settle(p);
+  return shelf(p, () => { const v = JSON.parse(localStorage.getItem('resume.prefs.v1')), s = window.__shelf; return { live: s.prefs.goal && s.prefs.goal.date, name: v.goal && v.goal.name, saved: v.goal && v.goal.date, at: v.at && v.at.goal, days: s.courses.daysLeft() }; });
+};
+let og = await oldGoal({ name: 'Step 2 CK', date: '2026-12-22' }, 5000);
+ok(og.live === '2027-02-03' && og.saved === '2027-02-03' && og.days === examDays, 'D a Step 2 CK goal on 22 Dec becomes 3 Feb 2027, here and saved: ' + JSON.stringify(og));
+ok(og.at === 5001, 'D ...with its old time plus one: later than any copy of the 22 Dec goal, earlier than anything Mo sets by hand after (it is Shelf\'s fix, not Mo\'s)');
 await p.reload(); await settle(p);
-ok(await shelf(p, () => window.__shelf.prefs.goal.date) === '2026-12-22' && await shelf(p, () => window.__shelf.courses.daysLeft()) === Math.round((new Date(2026, 11, 22) - new Date(new Date().toDateString())) / 864e5), 'D an old Step 2 CK goal on 30 Nov becomes 22 Dec');
-ok(await shelf(p, () => { const v = JSON.parse(localStorage.getItem('resume.prefs.v1')); return v.goal.date === '2026-12-22' && !(v.at && v.at.goal); }), 'D ...saved, with no change time (it is Shelf\'s fix, not Mo\'s)');
+ok(await shelf(p, () => JSON.parse(localStorage.getItem('resume.prefs.v1')).at.goal) === 5001, 'D ...once: the next start changes nothing');
+og = await oldGoal({ name: 'USMLE step 2', date: '2026-12-22' }, null);
+ok(og.saved === '2027-02-03' && og.name === 'USMLE step 2' && og.at === 1, 'D one with no time and another name for Step 2 moves too, keeps its name, and gets the time 1: ' + JSON.stringify(og));
+og = await oldGoal({ name: 'Step 2 CK', date: '2026-11-30' }, null);
+ok(og.live === '2027-02-03' && og.saved === '2027-02-03' && og.days === examDays && og.at === 1, 'D an old Step 2 CK goal on 30 Nov becomes 3 Feb 2027 too: ' + JSON.stringify(og));
+og = await oldGoal({ name: 'Family trip', date: '2026-12-22' }, 7000);
+ok(og.live === '2026-12-22' && og.saved === '2026-12-22' && og.at === 7000, 'D a goal that is not Step 2 keeps 22 Dec and its time');
+og = await oldGoal({ name: 'Step 2 CK', date: '2027-02-24' }, 8000);
+ok(og.live === '2027-02-24' && og.at === 8000, 'D a Step 2 goal Mo set on another day stays as he set it');
 await ctx.close();
 
 console.log('\n== N Phone helpers (shells from 6 Oct 2026)');
@@ -1882,6 +1899,27 @@ ok(fs.readFileSync(root + 'index.html', 'utf8').includes("var SYNC_URL = '" + SY
   ok((await differ(P, M)).length === 0, 'both ways: the devices are the same for every store again: ' + (await differ(P, M)).join(', '));
   const all = Object.assign({}, pTicks, { 'PLpeds0000000000:peds000120q': 1, 'PLpeds0000000000:peds000121q': 1 });
   for (const [nm, pg] of [['phone', P], ['Mac', M]]) { const t = await ticked(pg); ok(Object.keys(all).every((k) => t[k] === 1), 'nothing lost: every tick made on either is ticked on the ' + nm); }
+
+  // Step 2 CK moved to 3 Feb 2027. A device that still holds the goal on 22 Dec, saved later than anything the phone
+  // has (as a page left open on the old build would send it), cannot bring 22 Dec back: the phone moves the copy as it
+  // arrives and puts it back fixed, so the other device ends on 3 Feb too
+  const goalOf = (pg) => pg.evaluate(() => { const s = window.__shelf, v = JSON.parse(localStorage.getItem('resume.prefs.v1') || '{}'); return { live: s.prefs.goal && s.prefs.goal.date, saved: v.goal && v.goal.date, at: (s.prefs.at || {}).goal, exam: s.courses.daysLeft() }; });
+  const lateT = await M.evaluate(() => { const pr = window.__shelf.prefs, t = Date.now(); pr.goal = { name: 'Step 2 CK', date: '2026-12-22' }; pr.at = pr.at || {}; pr.at.goal = t; return t; });
+  await flush(M); await flush(P); await P.waitForTimeout(200);
+  let gp = await goalOf(P);
+  ok(gp.live === '2027-02-03' && gp.saved === '2027-02-03' && gp.at === lateT + 1, 'goal moved: an old copy with 22 Dec and a later time reaches the phone and is moved to 3 Feb 2027, its time plus one: ' + JSON.stringify(gp));
+  await flush(M); await M.waitForTimeout(200); await settleSync(P, M);
+  const gm = await goalOf(M); gp = await goalOf(P);
+  ok(gm.live === '2027-02-03' && gm.saved === '2027-02-03' && gm.at === lateT + 1 && gp.live === '2027-02-03' && gp.exam === gm.exam, 'goal moved: the device that sent 22 Dec ends on 3 Feb 2027 too, and the phone keeps it: ' + JSON.stringify(gm));
+  ok((await differ(P, M)).length === 0, 'goal moved: both devices the same for every store: ' + (await differ(P, M)).join(', '));
+  // A day Mo sets by hand after that is his, and wins on both
+  const handT = await M.evaluate(() => { const pr = window.__shelf.prefs, t = Date.now() + 5; pr.goal = { name: 'Step 2 CK', date: '2027-02-24' }; pr.at.goal = t; return t; });
+  await flush(M); await flush(P); await settleSync(P, M);
+  gp = await goalOf(P);
+  ok(gp.live === '2027-02-24' && gp.at === handT && (await goalOf(M)).live === '2027-02-24', 'goal moved: a day Mo sets by hand later (24 Feb) wins on both devices: ' + JSON.stringify(gp));
+  await M.evaluate(() => { const pr = window.__shelf.prefs; delete pr.goal; pr.at.goal = Date.now() + 10; });
+  await flush(M); await flush(P); await settleSync(P, M);
+  ok(await P.evaluate(() => !window.__shelf.prefs.goal) && (await differ(P, M)).length === 0, 'goal moved: and a reset on one device clears it on both (back to the day Shelf holds)');
 
   // A video removed, synced, then Undo: it stays back on both
   await shelf(P, () => window.__shelf.push({ name: 'pasted' })); await P.waitForTimeout(200);
