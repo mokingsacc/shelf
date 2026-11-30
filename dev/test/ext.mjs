@@ -449,18 +449,18 @@ ok(await sw.evaluate(() => selfCheck()) === false, 'the same version on disk: no
 // comes back (checked with a one-file extension too), so here the reload itself is counted instead of done.
 const mfDisk = (v) => { const m = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8')); m.version = v; fs.writeFileSync(path.join(extDir, 'manifest.json'), JSON.stringify(m, null, 2)); };
 ok(await sw.evaluate(() => { self.__reloads = 0; chrome.runtime.reload = () => { self.__reloads++; }; return chrome.runtime.reload !== undefined; }), '(the reload is counted, not done)');
-mfDisk('1.1.1');
-ok(await sw.evaluate(() => fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' }).then((r) => r.json()).then((m) => m.version)) === '1.1.1', 'the worker reads the manifest from disk, as it is now');
+mfDisk('1.9.1');
+ok(await sw.evaluate(() => fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' }).then((r) => r.json()).then((m) => m.version)) === '1.9.1', 'the worker reads the manifest from disk, as it is now');
 ok(await sw.evaluate(() => selfCheck().then((did) => did && self.__reloads === 1)), 'a new version on disk: it reloads');
-ok(await sw.evaluate(() => chrome.storage.local.get('reloadedFor').then((o) => o.reloadedFor)) === '1.1.1', 'and remembers the version it reloaded for');
+ok(await sw.evaluate(() => chrome.storage.local.get('reloadedFor').then((o) => o.reloadedFor)) === '1.9.1', 'and remembers the version it reloaded for');
 ok(await sw.evaluate(() => selfCheck().then((did) => !did && self.__reloads === 1)), 'checked again with that version still on disk and not running (the reload did not take): no second reload, no loop');
-mfDisk('1.1.2');
+mfDisk('1.9.2');
 ok(await sw.evaluate(() => selfCheck().then((did) => did && self.__reloads === 2)), 'a later version on disk: one more reload');
 ok(await sw.evaluate(() => selfCheck().then((did) => !did && self.__reloads === 2)), 'and again only once');
 mfDisk(mf.version);
 ok(await sw.evaluate(() => selfCheck().then((did) => !did && self.__reloads === 2)), 'the running version back on disk: nothing to do');
 // the alarm runs the same check
-mfDisk('1.1.3');
+mfDisk('1.9.3');
 await sw.evaluate(() => chrome.alarms.create('self-check', { when: Date.now() + 50 }));
 await p.waitForTimeout(1200);
 ok(await sw.evaluate(() => self.__reloads) === 3, 'the self-check alarm runs the check');
