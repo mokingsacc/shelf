@@ -7,16 +7,21 @@ const rules = JSON.parse(fs.readFileSync(path.join(dir, 'rules.json'), 'utf8'));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-ok(manifest.manifest_version === 3 && manifest.name === 'Shelf' && manifest.version === '1.0.0', 'manifest basics');
+ok(manifest.manifest_version === 3 && manifest.name === 'Shelf' && manifest.version === '1.1.0', 'manifest basics');
 ok(['declarativeNetRequest', 'storage', 'alarms'].every((p) => manifest.permissions.includes(p)) && manifest.permissions.length === 3, 'permissions');
 ok(manifest.host_permissions.join() === 'https://*/*', 'host permissions');
 ok(manifest.background.service_worker === 'background.js', 'service worker');
 const cs = manifest.content_scripts;
-ok(cs.length === 1 && cs[0].matches.join() === 'https://mokingsacc.github.io/shelf/*' && cs[0].js.join() === 'bridge.js' && cs[0].run_at === 'document_start', 'content script on the Shelf page at document_start');
+// The bridge stays first: background.js reads content_scripts[0].matches to know the Shelf page
+ok(cs.length === 2 && cs[0].matches.join() === 'https://mokingsacc.github.io/shelf/*' && cs[0].js.join() === 'bridge.js' && cs[0].run_at === 'document_start', 'content script on the Shelf page at document_start');
+const YT = 'https://www.youtube.com/*,https://m.youtube.com/*,https://youtube.com/*';
+ok(cs[1].matches.join() === YT && cs[1].js.join() === 'guard.js' && cs[1].run_at === 'document_start' && !cs[1].all_frames, 'guard.js on YouTube at document_start, top frame only');
+const war = manifest.web_accessible_resources;
+ok(war && war.length === 1 && war[0].resources.join() === 'quiet.json' && war[0].matches.join() === YT, 'quiet.json readable from YouTube pages only (the content script fetches it)');
 ok(manifest.action.default_popup === 'popup.html', 'popup');
 const rr = manifest.declarative_net_request.rule_resources;
-ok(rr.length === 1 && rr[0].id === 'bounce' && rr[0].enabled === true && rr[0].path === 'rules.json', 'ruleset bounce, enabled');
-['background.js', 'bridge.js', 'popup.html', 'popup.js', 'rules.json', 'README.md', 'icon.png'].forEach((f) => ok(fs.existsSync(path.join(dir, f)), f + ' exists'));
+ok(rr.length === 1 && rr[0].id === 'bounce' && rr[0].enabled === false && rr[0].path === 'rules.json', 'ruleset bounce, off until the switch turns it on');
+['background.js', 'bridge.js', 'guard.js', 'quiet.json', 'popup.html', 'popup.js', 'rules.json', 'README.md', 'icon.png'].forEach((f) => ok(fs.existsSync(path.join(dir, f)), f + ' exists'));
 ok(fs.readFileSync(path.join(dir, 'icon.png')).equals(fs.readFileSync(path.join(dir, '../icon.png'))), 'icon is the repo icon');
 ok(manifest.icons && Object.values(manifest.icons).every((f) => fs.existsSync(path.join(dir, f))) && fs.existsSync(path.join(dir, manifest.action.default_icon)), 'icons referenced exist');
 
@@ -54,4 +59,16 @@ ok(other.condition.requestDomains.join() === 'www.youtube.com,m.youtube.com,yout
 const bg = fs.readFileSync(path.join(dir, 'background.js'), 'utf8');
 ok(/BAD_HEADER = \/\^\(cookie\|cookie2\|user-agent\|origin\|referer\|host\|sec-\.\*\|proxy-\.\*\)\$\/i/.test(bg), 'blocked header names');
 ok(/credentials: isYouTube\(u\) && method === 'GET' \? 'include' : 'omit'/.test(bg) && /cache: 'no-store'/.test(bg), 'credentials only for reads of YouTube, never cached');
+ok(!/PASS_MS|bounceOffUntil: until|'pass'|'back'/.test(bg) && !/15 minutes/.test(fs.readFileSync(path.join(dir, 'popup.html'), 'utf8')), 'the 15-minute pass is gone');
+
+// The hide list: plain selectors within the limits background.js holds a fetched list to, and the root copy matches
+const quiet = JSON.parse(fs.readFileSync(path.join(dir, 'quiet.json'), 'utf8'));
+ok(quiet.v === 1 && Array.isArray(quiet.hide) && quiet.hide.length <= 80 && quiet.hide.every((x) => typeof x === 'string' && x.length <= 200 && !/[{}<>@;]/.test(x)), 'quiet.json is v 1 and within the limits');
+const guard = fs.readFileSync(path.join(dir, 'guard.js'), 'utf8');
+ok(['home', 'shorts', 'feeds'].every((at) => quiet.hide.includes('html[data-shelf-at="' + at + '"] ytd-page-manager') && quiet.hide.includes('html[data-shelf-at="' + at + '"] #page-manager')) && /\['home', 'shorts', 'feeds'\]/.test(guard), 'the page-manager selectors are in the list and inlined in guard.js');
+const never = ['ytd-playlist-panel-renderer', '#secondary', '#secondary-inner', 'ytd-comments', '.ytp-chrome-bottom', '.ytp-ad-module', '#player-ads', 'ytd-ad-slot-renderer', 'ytd-item-section-renderer'];
+ok(quiet.hide.every((x) => !never.some((n) => x === n || x.endsWith(' ' + n))) && !quiet.hide.some((x) => /ad-|ads|subscriptions|history/.test(x)), 'the list never names the playlist panel, comments, controls, adverts, subscriptions or history');
+ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(guard), 'guard.js builds no HTML from strings (Trusted Types)');
+const rootCopy = path.join(dir, '../yt-quiet.json');
+ok(fs.existsSync(rootCopy) && fs.readFileSync(rootCopy, 'utf8') === fs.readFileSync(path.join(dir, 'quiet.json'), 'utf8'), 'yt-quiet.json at the root is a copy of quiet.json (run node dev/pack-ext.mjs)');
 console.log('extension: all ' + n + ' checks passed');
