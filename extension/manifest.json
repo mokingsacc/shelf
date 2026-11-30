@@ -1,17 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Shelf",
-  "version": "1.0.0",
-  "description": "Lets Shelf read channels, search and your YouTube history in Chrome, and sends YouTube to Shelf.",
+  "version": "1.1.0",
+  "description": "Lets Shelf read channels, search and your YouTube history in Chrome, and takes the feeds out of YouTube.",
   "permissions": ["declarativeNetRequest", "storage", "alarms"],
   "host_permissions": ["https://*/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
-    { "matches": ["https://mokingsacc.github.io/shelf/*"], "js": ["bridge.js"], "run_at": "document_start" }
+    { "matches": ["https://mokingsacc.github.io/shelf/*"], "js": ["bridge.js"], "run_at": "document_start" },
+    { "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://youtube.com/*"], "js": ["guard.js"], "run_at": "document_start", "all_frames": false }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["quiet.json"], "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://youtube.com/*"] }
   ],
   "action": { "default_popup": "popup.html", "default_title": "Shelf", "default_icon": "icon.png" },
   "declarative_net_request": {
-    "rule_resources": [{ "id": "bounce", "enabled": true, "path": "rules.json" }]
+    "rule_resources": [{ "id": "bounce", "enabled": false, "path": "rules.json" }]
   },
   "icons": { "128": "icon.png" }
 }

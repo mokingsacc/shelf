@@ -1,4 +1,5 @@
-// Writes shelf-extension.zip at the repo root from extension/ (the zip holds one "shelf-extension" folder)
+// Writes shelf-extension.zip at the repo root from extension/ (the zip holds one "shelf-extension" folder), and yt-quiet.json
+// (a copy of extension/quiet.json, served by Shelf's site so the extension can take a fixed hide list without a reinstall)
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -13,4 +14,5 @@ try { execFileSync('zip', ['-v'], { stdio: 'ignore' }); } catch (e) { haveZip = 
 if (haveZip) execFileSync('zip', ['-r', '-q', '-X', out, 'shelf-extension'], { cwd: tmp });
 else execFileSync('python3', ['-I', '-c', 'import sys, os, zipfile\nz = zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED)\nfor d, _, fs in os.walk("shelf-extension"):\n    for f in sorted(fs): z.write(os.path.join(d, f))\nz.close()', out], { cwd: tmp });
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('wrote shelf-extension.zip', (fs.statSync(out).size / 1024).toFixed(1) + ' KB');
+fs.copyFileSync(path.join(root, 'extension', 'quiet.json'), path.join(root, 'yt-quiet.json'));
+console.log('wrote shelf-extension.zip', (fs.statSync(out).size / 1024).toFixed(1) + ' KB, and yt-quiet.json');
