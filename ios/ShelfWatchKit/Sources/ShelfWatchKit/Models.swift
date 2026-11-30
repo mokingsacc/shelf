@@ -132,7 +132,7 @@ public struct Course: Codable, Hashable, Identifiable, Sendable {
 
 public struct Step2: Codable, Hashable, Sendable {
     public var goal: String
-    public var date: String         // the exam day, 2026-12-22
+    public var date: String         // the exam day, 2027-02-03
     public var days: Int
     public var past: Bool
     public var today: Int           // episodes ticked today
