@@ -10,12 +10,14 @@
   p { margin: 0 0 14px; }
   button { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--bg); cursor: pointer; }
   button.quiet { margin-top: 8px; background: none; color: var(--mute); border-color: var(--line); font-size: 13px; }
+  p.note { margin: 12px 0 0; color: var(--mute); font-size: 12px; }
 </style>
 </head>
 <body>
 <p id="state">&nbsp;</p>
 <button type="button" id="open">Open Shelf</button>
-<button type="button" id="toggle" class="quiet">Allow YouTube for 15 minutes</button>
+<button type="button" id="toggle" class="quiet">Open Shelf instead of YouTube</button>
+<p class="note" id="note">Home page, Shorts and suggested videos stay hidden.</p>
 <script src="popup.js"></script>
 </body>
 </html>

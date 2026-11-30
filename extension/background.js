@@ -1,5 +1,4 @@
-// Shelf extension: reads other sites for the Shelf page, and sends YouTube to Shelf.
-var PASS_MS = 15 * 60 * 1000;
+// Shelf extension: reads other sites for the Shelf page, and (when switched on) sends YouTube to Shelf.
 
 // Patterns turn into regular expressions ("https://host/path/*"), from the manifest only
 function patternToRegExp(p) {
@@ -37,29 +36,23 @@ function doFetch(a) {
   });
 }
 
-// The YouTube redirect, off for a while
+// The YouTube redirect is a switch (storage "bounce"), off unless Mo turns it on in the popup
 function setBounce(on) {
   return chrome.declarativeNetRequest.updateEnabledRulesets(on ? { enableRulesetIds: ['bounce'] } : { disableRulesetIds: ['bounce'] });
 }
-function pass() {
-  var until = Date.now() + PASS_MS;
-  return chrome.storage.local.set({ bounceOffUntil: until }).then(function () {
-    chrome.alarms.create('bounce-on', { when: until });
-    return setBounce(false);
-  }).then(function () { return { bounceOffUntil: until }; });
-}
-function back() {
-  return chrome.storage.local.set({ bounceOffUntil: 0 }).then(function () { chrome.alarms.clear('bounce-on'); return setBounce(true); }).then(function () { return { bounceOffUntil: 0 }; });
-}
 function state() {
-  return chrome.storage.local.get('bounceOffUntil').then(function (o) { var t = o.bounceOffUntil || 0; return { bounceOffUntil: t > Date.now() ? t : 0 }; });
+  return chrome.storage.local.get('bounce').then(function (o) { return { bounce: o.bounce === true }; });
 }
-// Turns the redirect back on when the time has passed (and off again if the browser forgot it mid-pass)
 function settle() {
-  return chrome.storage.local.get('bounceOffUntil').then(function (o) {
-    var t = o.bounceOffUntil || 0;
-    if (t > Date.now()) { chrome.alarms.create('bounce-on', { when: t }); return setBounce(false); }
-    return setBounce(true);
+  return state().then(function (s) { return setBounce(s.bounce); });
+}
+// Once per install or update: the switch starts off, and the old 15-minute pass is cleared away
+function firstRun() {
+  return chrome.storage.local.get('bounce').then(function (o) {
+    chrome.alarms.clear('bounce-on');
+    return chrome.storage.local.remove('bounceOffUntil').then(function () {
+      if (typeof o.bounce !== 'boolean') return chrome.storage.local.set({ bounce: false });
+    });
   });
 }
 // Shelf's own reads of YouTube go out the way the phone app's do, without an Origin header: YouTube answers a plain
@@ -71,10 +64,55 @@ function plainReads() {
     action: { type: 'modifyHeaders', requestHeaders: [{ header: 'origin', operation: 'remove' }] },
     condition: { initiatorDomains: [chrome.runtime.id], requestDomains: doms, resourceTypes: ['xmlhttprequest'] } }] }).catch(function () {});
 }
-function wake() { plainReads(); return settle(); }
-chrome.alarms.onAlarm.addListener(function (a) { if (a.name === 'bounce-on') settle(); });
+
+// The hide list for YouTube's pages, fixable without reinstalling: Shelf's site serves a newer copy. Kept only when it is
+// plain selectors (nothing that could close the rule and add other CSS); guard.js takes it over its own when its v is larger.
+// An optional autoplayOff names the autoplay switch; one that is not a plain player class is dropped.
+var QUIET_URL = 'https://mokingsacc.github.io/shelf/yt-quiet.json';
+var AUTOPLAY_RE = /^\.ytp-[a-z0-9-]+(\[aria-checked="true"\])?$/;
+function goodQuiet(o) {
+  if (!o || typeof o !== 'object' || typeof o.v !== 'number' || !isFinite(o.v) || !Array.isArray(o.hide) || o.hide.length > 80) return null;
+  if (!o.hide.every(function (s) { return typeof s === 'string' && s.length <= 200 && !/[{}<>@;]/.test(s); })) return null;
+  var q = { v: o.v, hide: o.hide.slice() };
+  if (typeof o.autoplayOff === 'string' && AUTOPLAY_RE.test(o.autoplayOff)) q.autoplayOff = o.autoplayOff;
+  return q;
+}
+function fetchQuiet() {
+  return fetch(QUIET_URL, { cache: 'no-store', credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (o) {
+    var q = goodQuiet(o);
+    if (!q) return false;
+    return chrome.storage.local.set({ quiet: q }).then(function () { return true; });
+  }).catch(function () { return false; });
+}
+
+// New files in the folder are picked up without a click: when the manifest on disk names another version, reload,
+// once per version (the version reloaded for is remembered, so this can never loop)
+function shouldReload(onDisk, running, reloadedFor) { return !!onDisk && onDisk !== running && onDisk !== reloadedFor; }
+function selfCheck() {
+  return fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
+    var v = m && m.version;
+    return chrome.storage.local.get('reloadedFor').then(function (o) {
+      if (!shouldReload(v, chrome.runtime.getManifest().version, o.reloadedFor)) return false;
+      return chrome.storage.local.set({ reloadedFor: v }).then(function () { chrome.runtime.reload(); return true; });
+    });
+  }).catch(function () { return false; });
+}
+
+function wake() {
+  plainReads();
+  chrome.alarms.create('quiet', { periodInMinutes: 6 * 60 });
+  chrome.alarms.create('self-check', { periodInMinutes: 5 });
+  fetchQuiet();
+  selfCheck();
+  return settle();
+}
+chrome.alarms.onAlarm.addListener(function (a) {
+  if (a.name === 'quiet') fetchQuiet();
+  else if (a.name === 'self-check') selfCheck();
+});
+chrome.storage.onChanged.addListener(function (c, area) { if (area === 'local' && c.bounce) settle(); });
 chrome.runtime.onStartup.addListener(wake);
-chrome.runtime.onInstalled.addListener(wake);
+chrome.runtime.onInstalled.addListener(function () { firstRun().then(wake, wake); });
 
 chrome.runtime.onMessage.addListener(function (msg, sender, send) {
   var fromPopup = sender && sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL('popup.html');
@@ -82,9 +120,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, send) {
   if (!msg || (!fromPage && !fromPopup)) return false;
   var job;
   if (msg.op === 'fetch' && fromPage) job = doFetch(msg.args);
-  else if (msg.op === 'pass') job = pass();
-  else if (msg.op === 'back') job = back();
   else if (msg.op === 'state') job = state();
+  else if (msg.op === 'bounce' && fromPopup) job = chrome.storage.local.set({ bounce: msg.on === true }).then(settle).then(state);
   else return false;
   job.then(send, function (e) { send({ error: String((e && e.message) || e) }); });
   return true;
