@@ -1,19 +1,17 @@
 var SHELF = 'https://mokingsacc.github.io/shelf/';
-var until = 0;
-function ask(op) {
+var on = false;
+function ask(msg) {
   return new Promise(function (res) {
-    chrome.runtime.sendMessage({ op: op }, function (r) { void chrome.runtime.lastError; res(r || {}); });
+    chrome.runtime.sendMessage(msg, function (r) { void chrome.runtime.lastError; res(r || {}); });
   });
 }
-function clock(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function show(r) {
-  until = (r && r.bounceOffUntil) || 0;
-  var off = until > Date.now();
-  document.getElementById('state').textContent = off ? 'YouTube is open until ' + clock(until) : 'YouTube opens Shelf';
-  document.getElementById('toggle').textContent = off ? 'Send YouTube to Shelf again' : 'Allow YouTube for 15 minutes';
+  on = !!(r && r.bounce);
+  document.getElementById('state').textContent = on ? 'YouTube opens Shelf.' : 'YouTube is open, without its feeds.';
+  document.getElementById('toggle').textContent = on ? 'Let YouTube open again' : 'Open Shelf instead of YouTube';
 }
 document.getElementById('toggle').addEventListener('click', function () {
-  ask(until > Date.now() ? 'back' : 'pass').then(show);
+  ask({ op: 'bounce', on: !on }).then(show);
 });
 document.getElementById('open').addEventListener('click', function () {
   chrome.tabs.query({ url: SHELF + '*' }, function (tabs) {
@@ -24,4 +22,4 @@ document.getElementById('open').addEventListener('click', function () {
     window.close();
   });
 });
-ask('state').then(show);
+ask({ op: 'state' }).then(show);
